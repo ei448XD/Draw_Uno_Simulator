@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Draw Uno Card Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --red: #ff3b3b; --yellow: #ffd600; --green: #00c853; --blue: #2979ff; --orange: #ff9100;
+      --bg: #0d0d1a; --surface: #141428; --surface2: #1e1e3a;
+      --text: #f0f0ff; --muted: #6b6b9a;
+      --curve: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: var(--bg); color: var(--text); font-family: 'Nunito', sans-serif; min-height: 100vh; padding-bottom: 100px; overflow-x: hidden; }
+    
+    .header { text-align: center; padding: 30px 20px; }
+    .logo { font-family: 'Bangers'; font-size: 42px; color: var(--red); text-shadow: 3px 3px 0 var(--yellow); letter-spacing: 2px; line-height: 1.2; }
+    
+    .stats-main { margin-top: 10px; display: flex; justify-content: center; gap: 20px; font-weight: 900; color: var(--muted); }
+    #deck-stat-container { padding: 2px 8px; border-radius: 8px; transition: all 0.3s ease; }
+    .deck-glow-active { background: rgba(255, 214, 0, 0.2); box-shadow: 0 0 20px var(--yellow); color: white !important; transform: scale(1.1); }
+
+    .main-controls { display: flex; flex-direction: column; align-items: center; gap: 20px; margin-bottom: 40px; }
+    .draw-btn-large {
+      width: 130px; height: 130px; border-radius: 50%; border: none; cursor: pointer;
+      font-family: 'Bangers'; font-size: 30px; color: white;
+      background: linear-gradient(135deg, #ff3b3b, #cc0000);
+      box-shadow: 0 10px 40px rgba(255, 59, 59, 0.3);
+      transition: transform 0.2s var(--curve);
+    }
+    .draw-btn-large:active { transform: scale(0.9); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 0 20px; }
+    .btn { padding: 10px 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: var(--surface2); color: white; font-weight: 800; font-size: 13px; cursor: pointer; transition: 0.2s; }
+
+    .hand-container { 
+      width: 95%; max-width: 1000px; margin: 0 auto; padding: 25px; 
+      display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; 
+      background: rgba(255, 255, 255, 0.03); border-radius: 30px; min-height: 180px;
+    }
+
+    .card { 
+      width: 80px; height: 120px; border-radius: 12px; 
+      display: flex; flex-direction: column; align-items: center; justify-content: center; 
+      font-family: 'Bangers'; font-size: 30px; position: relative; 
+      border: 3px solid rgba(255,255,255,0.3); cursor: pointer; 
+      user-select: none; color: white; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+      transition: transform 0.3s var(--curve), box-shadow 0.3s ease, opacity 0.3s ease;
+    }
+
+    .card.new-card { animation: cardPop 0.4s var(--curve) backwards; }
+    @keyframes cardPop {
+      0% { opacity: 0; transform: translateY(-50px) scale(0.5) rotate(10deg); }
+      100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+    }
+
+    .card.exit-delete { animation: cardRip 0.4s ease forwards; pointer-events: none; }
+    @keyframes cardRip {
+      0% { transform: scale(1); }
+      20% { transform: scale(1.1) rotate(2deg); filter: brightness(1.5); }
+      100% { transform: scale(0) rotate(-20deg); opacity: 0; clip-path: polygon(0% 0%, 100% 0%, 100% 45%, 0% 55%, 0% 100%, 100% 100%); }
+    }
+
+    .card.exit-shuffle { animation: cardShuffleIn 0.5s ease-in forwards; pointer-events: none; }
+    @keyframes cardShuffleIn {
+      0% { transform: scale(1) rotate(0); }
+      100% { transform: scale(0) rotate(720deg) translateY(-200px); opacity: 0; }
+    }
+
+    .card.exit-top { animation: cardToTop 0.5s var(--curve) forwards; pointer-events: none; }
+    @keyframes cardToTop {
+      0% { transform: translateY(0) scale(1); }
+      100% { transform: translateY(-150px) scale(0); opacity: 0; }
+    }
+
+    .card.exit-bottom { animation: cardToBottom 0.5s ease-in forwards; pointer-events: none; }
+    @keyframes cardToBottom {
+      0% { transform: translateY(0) scale(1); }
+      100% { transform: translateY(150px) scale(0.5); opacity: 0; }
+    }
+
+    .card.resetting { animation: cardReset 0.6s ease-in forwards; pointer-events: none; }
+    @keyframes cardReset {
+      0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+      100% { transform: translate(var(--rx), var(--ry)) rotate(var(--rot)) scale(0); opacity: 0; }
+    }
+
+    .card-red { background: var(--red); }
+    .card-yellow { background: var(--yellow); color: #333; border-color: rgba(0,0,0,0.1); }
+    .card-green { background: var(--green); }
+    .card-blue { background: var(--blue); }
+    .card-wild { background: #1a1a1a; border-color: #9c27b0; }
+    .card-corner { position: absolute; top: 6px; left: 8px; font-size: 14px; font-family: sans-serif; font-weight: 900; opacity: 0.8; }
+
+    #scroll-fab { 
+      position: fixed; bottom: 30px; right: 30px; width: 65px; height: 65px; 
+      border-radius: 50%; background: var(--blue); color: white; border: none; 
+      display: flex; align-items: center; justify-content: center; font-size: 26px; 
+      cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.4); z-index: 2000; 
+      transition: all 0.4s var(--curve); opacity: 0; pointer-events: none;
+      transform: scale(0.5);
+    }
+    #scroll-fab.visible { opacity: 1; pointer-events: auto; transform: scale(1); animation: fabBounce 2s infinite; }
+    #scroll-fab.at-bottom { background: var(--red); }
+    @keyframes fabBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-10px) scale(1.05); }
+    }
+
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 1000; display: none; justify-content: center; align-items: center; padding: 20px; }
+    .overlay.active { display: flex; }
+    .modal { background: var(--surface); border-radius: 30px; padding: 30px; width: 100%; max-width: 450px; border: 1px solid rgba(255,255,255,0.1); max-height: 90vh; overflow-y: auto; }
+    .setting-group { margin-bottom: 20px; }
+    .setting-group label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 800; color: var(--text); }
+    .input-box { width: 100%; padding: 12px; background: var(--bg); border: 2px solid #333; border-radius: 12px; color: white; outline: none; font-weight: 700; font-family: inherit; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">DRAW UNO CARD<br>SIMULATOR</div>
+  <div class="stats-main">
+    <span id="deck-stat-container">
+      <span data-i18n="deck_label">Deck</span>: <span id="card-count" style="color:white">0</span>
+    </span>
+    <span><span data-i18n="hand_label">Hand</span>: <span id="hand-count" style="color:white">0</span> / <span id="limit-val" style="color:var(--yellow)">∞</span></span>
+  </div>
+</div>
+
+<div class="main-controls">
+  <button class="draw-btn-large" onclick="drawCard(1)" data-i18n="btn_draw">Draw</button>
+  <div class="btn-row">
+    <button class="btn" style="background:#7b1fa2" onclick="openModal('custom-draw-overlay')" data-i18n="btn_special">✨ Special Draw</button>
+    <button class="btn" style="background:#7b1fa2" onclick="showPreview()" data-i18n="btn_view">👁️ View Deck</button>
+    <button class="btn" onclick="shuffleWithGlow()" data-i18n="btn_shuffle">🔀 Shuffle</button>
+    <button class="btn" onclick="openModal('settings-overlay')" data-i18n="btn_settings">⚙️ Settings</button>
+    <button class="btn" style="color:#ff7070" onclick="resetGameWithAnim()" data-i18n="btn_reset">🔄 Reset</button>
+  </div>
+</div>
+
+<div class="hand-container" id="cards-container"></div>
+
+<div class="overlay" id="settings-overlay">
+  <div class="modal">
+    <h2 style="margin-bottom: 20px;" data-i18n="settings_title">⚙️ Settings</h2>
+    
+    <div class="setting-group">
+      <label data-i18n="label_sound">Sound Effects</label>
+      <select id="sound-toggle" class="input-box">
+        <option value="on" data-i18n="opt_on">On</option>
+        <option value="off" data-i18n="opt_off">Off</option>
+      </select>
+    </div>
+
+    <div class="setting-group">
+      <label data-i18n="label_lang">Language</label>
+      <select id="lang-select" class="input-box" onchange="changeLang(this.value)">
+        <option value="en">English</option>
+        <option value="th">ไทย</option>
+      </select>
+    </div>
+    <div class="setting-group">
+      <label data-i18n="label_decks">Number of Decks (1-20)</label>
+      <input type="number" id="deck-num" class="input-box" value="1" min="1" max="20" onchange="generateDeck()">
+    </div>
+    <div class="setting-group">
+      <label data-i18n="label_limit">Hand Limit (0 = Unlimited)</label>
+      <input type="number" id="hand-limit" class="input-box" value="10" min="0" onchange="resetGame()">
+    </div>
+    <div class="setting-group">
+      <label data-i18n="label_return">Card Return Mode</label>
+      <select id="return-mode" class="input-box">
+        <option value="delete" data-i18n="opt_del">1. Delete</option>
+        <option value="shuffle" data-i18n="opt_shuf">2. Shuffle In</option>
+        <option value="top" data-i18n="opt_top">3. Return to Top</option>
+        <option value="bottom" data-i18n="opt_bot">4. Return to Bottom</option>
+      </select>
+    </div>
+    <button class="btn" style="width:100%; background:var(--green); font-size: 16px; padding: 15px; margin-bottom: 10px;" onclick="closeAll(); playSFX(5);" data-i18n="btn_save">Save & Close</button>
+    <button class="btn" style="width:100%; background:none; border: 1px solid var(--orange); color: var(--orange);" onclick="resetSettingsExceptLang()" data-i18n="btn_reset_settings">⚠️ Reset All Settings</button>
+  </div>
+</div>
+
+<div class="overlay" id="custom-draw-overlay">
+  <div class="modal">
+    <h2 style="margin-bottom: 15px;" data-i18n="special_title">✨ Special Draw</h2>
+    <div class="setting-group">
+      <label data-i18n="label_amt">Draw Amount</label>
+      <div style="display: flex; gap: 8px;">
+        <input type="number" id="custom-amt" class="input-box" value="5">
+        <button class="btn" style="background:var(--red); padding: 0 25px;" onclick="drawCustom()" data-i18n="btn_go">Go</button>
+      </div>
+    </div>
+    <button class="btn" style="width:100%; background:none; border:none; color: var(--muted);" onclick="closeAll(); playSFX(5);" data-i18n="btn_close">Close</button>
+  </div>
+</div>
+
+<div class="overlay" id="preview-overlay">
+  <div class="modal" style="max-width: 600px;">
+    <h2 data-i18n="preview_title">👁️ Deck Sequence</h2>
+    <div id="preview-content" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; max-height: 50vh; overflow-y: auto; margin: 20px 0;"></div>
+    <button class="btn" style="width:100%;" onclick="closeAll(); playSFX(5);" data-i18n="btn_close">Close</button>
+  </div>
+</div>
+
+<button id="scroll-fab" onclick="handleScrollBtn(); playSFX(5);">⬇️</button>
+
+<script>
+  // Audio Manager
+  const sfxPaths = {
+    1: 'SFX/1.wav', // Draw
+    2: 'SFX/2.mp3', // Return/Delete
+    3: 'SFX/3.mp3', // Shuffle
+    4: 'SFX/4.mp3', // Hand Limit Hit
+    5: 'SFX/5.mp3'  // UI Click
+  };
+
+  function playSFX(id) {
+    if (document.getElementById('sound-toggle').value === 'off') return;
+    const audio = new Audio(sfxPaths[id]);
+    audio.play().catch(e => console.log("Audio play blocked/not found"));
+  }
+
+  const i18n = {
+    en: {
+      deck_label: "Deck", hand_label: "Hand", btn_draw: "Draw", btn_special: "✨ Special Draw", 
+      btn_view: "👁️ View Deck", btn_shuffle: "🔀 Shuffle", btn_settings: "⚙️ Settings", 
+      btn_reset: "🔄 Reset", settings_title: "⚙️ Settings", label_lang: "Language", 
+      label_decks: "Number of Decks (1-20)", label_limit: "Hand Limit (0 = Unlimited)", label_return: "Card Return Mode",
+      opt_del: "1. Delete", opt_shuf: "2. Shuffle In", opt_top: "3. Return to Top", opt_bot: "4. Return to Bottom",
+      btn_save: "Save & Close", special_title: "✨ Special Draw", label_amt: "Draw Amount",
+      btn_go: "Go", btn_close: "Close", preview_title: "👁️ Deck Sequence",
+      btn_reset_settings: "⚠️ Reset All Settings", label_sound: "Sound Effects", opt_on: "On", opt_off: "Off"
+    },
+    th: {
+      deck_label: "ในกอง", hand_label: "บนมือ", btn_draw: "จั่วไพ่", btn_special: "✨ จั่วพิเศษ", 
+      btn_view: "👁️ ดูลำดับกอง", btn_shuffle: "🔀 สับไพ่", btn_settings: "⚙️ ตั้งค่า", 
+      btn_reset: "🔄 รีเซ็ตเกม", settings_title: "⚙️ ตั้งค่าระบบ", label_lang: "ภาษา", 
+      label_decks: "จำนวนสำรับ (1-20 กล่อง)", label_limit: "จำนวนไพ่สูงสุด (0 = ไม่จำกัด)", label_return: "โหมดคืนไพ่เข้ากอง",
+      opt_del: "1. ลบไพ่ทิ้ง", opt_shuf: "2. คืนเข้ากองแบบสุ่ม", opt_top: "3. คืนไว้บนสุด", opt_bot: "4. คืนไว้ล่างสุด",
+      btn_save: "บันทึกและปิด", special_title: "✨ จั่วพิเศษ", label_amt: "จำนวนที่ต้องการจั่ว",
+      btn_go: "เริ่มจั่ว", btn_close: "ปิดหน้าต่าง", preview_title: "👁️ ลำดับไพ่ในกองปัจจุบัน",
+      btn_reset_settings: "⚠️ รีเซ็ตการตั้งค่าทั้งหมด", label_sound: "เสียงเอฟเฟกต์", opt_on: "เปิด", opt_off: "ปิด"
+    }
+  };
+
+  let currentLang = 'en', deck = [], hand = [], cardIdCounter = 0, isResetting = false;
+  const COLORS = ['red', 'yellow', 'green', 'blue'], ACTIONS = ['🚫', '🔄', '+2'];
+
+  function changeLang(lang) {
+    currentLang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = i18n[lang][el.getAttribute('data-i18n')];
+    });
+    updateUI();
+  }
+
+  function generateDeck() {
+    deck = [];
+    const numDecks = Math.min(Math.max(parseInt(document.getElementById('deck-num').value) || 1, 1), 20);
+    for (let d = 0; d < numDecks; d++) {
+      COLORS.forEach(color => {
+        deck.push({ id: cardIdCounter++, val: '0', color });
+        for (let i = 1; i <= 9; i++) {
+          deck.push({ id: cardIdCounter++, val: i.toString(), color });
+          deck.push({ id: cardIdCounter++, val: i.toString(), color });
+        }
+        ACTIONS.forEach(act => {
+          deck.push({ id: cardIdCounter++, val: act, color });
+          deck.push({ id: cardIdCounter++, val: act, color });
+        });
+      });
+      for (let i = 0; i < 4; i++) {
+        deck.push({ id: cardIdCounter++, val: '🌈', color: null });
+        deck.push({ id: cardIdCounter++, val: '+4', color: null });
+      }
+    }
+    shuffleLogic();
+    updateUI();
+  }
+
+  function shuffleLogic() {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+  }
+
+  function shuffleWithGlow() {
+    playSFX(3);
+    const deckBox = document.getElementById('deck-stat-container');
+    deckBox.classList.add('deck-glow-active');
+    shuffleLogic();
+    setTimeout(() => {
+      deckBox.classList.remove('deck-glow-active');
+      updateUI();
+    }, 600);
+  }
+
+  function drawCard(amt = 1) {
+    if (isResetting) return;
+    const limit = parseInt(document.getElementById('hand-limit').value) || 0;
+    let didDraw = false;
+    for (let i = 0; i < amt; i++) {
+      if (deck.length > 0) {
+        if (limit > 0 && hand.length >= limit) {
+          playSFX(4);
+          const cardToDel = hand[hand.length - 1];
+          handleReturnCard(cardToDel);
+          hand.pop();
+        }
+        const newCard = deck.shift();
+        newCard.isNew = true;
+        hand.unshift(newCard);
+        didDraw = true;
+      }
+    }
+    if (didDraw) playSFX(1);
+    updateUI();
+  }
+
+  function triggerExitAnimation(cardId) {
+    playSFX(2);
+    const cardEl = document.getElementById("card-" + cardId);
+    if (cardEl) {
+      const animClass = 'exit-' + document.getElementById('return-mode').value;
+      cardEl.classList.add(animClass);
+      cardEl.dataset.isExiting = "true";
+      setTimeout(() => {
+        const idx = hand.findIndex(c => c.id === cardId);
+        if (idx > -1) { handleReturnCard(hand[idx]); hand.splice(idx, 1); }
+        cardEl.remove();
+        updateUI();
+      }, 450);
+    }
+  }
+
+  function handleReturnCard(card) {
+    const mode = document.getElementById('return-mode').value;
+    delete card.isNew;
+    if (mode === 'top') deck.unshift(card);
+    else if (mode === 'bottom') deck.push(card);
+    else if (mode === 'shuffle') deck.splice(Math.floor(Math.random()*deck.length), 0, card);
+  }
+
+  function updateUI() {
+    if (isResetting) return;
+    document.getElementById('card-count').textContent = deck.length;
+    document.getElementById('hand-count').textContent = hand.length;
+    const limitVal = parseInt(document.getElementById('hand-limit').value) || 0;
+    document.getElementById('limit-val').textContent = limitVal === 0 ? "∞" : limitVal;
+    
+    const container = document.getElementById('cards-container');
+    const currentIds = hand.map(c => "card-" + c.id);
+    Array.from(container.children).forEach(child => {
+      if (!currentIds.includes(child.id) && child.dataset.isExiting !== "true") child.remove();
+    });
+
+    hand.forEach((card, idx) => {
+      let cardEl = document.getElementById("card-" + card.id);
+      if (!cardEl) {
+        cardEl = document.createElement('div');
+        cardEl.id = "card-" + card.id;
+        cardEl.className = `card ${card.color ? 'card-'+card.color : 'card-wild'}`;
+        if (card.isNew) { cardEl.classList.add('new-card'); delete card.isNew; }
+        cardEl.innerHTML = `<span class="card-corner">${card.val}</span>${card.val}`;
+        cardEl.onclick = () => triggerExitAnimation(card.id);
+        container.insertBefore(cardEl, container.children[idx] || null);
+      }
+      if (cardEl.dataset.isExiting !== "true") cardEl.style.order = idx;
+    });
+  }
+
+  function resetGame() { 
+    hand = []; 
+    cardIdCounter = 0; 
+    document.getElementById('cards-container').innerHTML = ''; 
+    generateDeck(); 
+    updateUI();
+  }
+
+  function resetGameWithAnim() {
+    playSFX(5);
+    if (hand.length === 0) { resetGame(); return; }
+    isResetting = true;
+    document.querySelectorAll('.card').forEach(card => {
+      card.style.setProperty('--rx', (Math.random()-0.5)*1000+'px');
+      card.style.setProperty('--ry', (Math.random()-0.5)*1000+'px');
+      card.style.setProperty('--rot', (Math.random()-0.5)*720+'deg');
+      card.classList.add('resetting');
+    });
+    setTimeout(() => { isResetting = false; resetGame(); }, 600);
+  }
+
+  function resetSettingsExceptLang() {
+    playSFX(5);
+    document.getElementById('deck-num').value = 1;
+    document.getElementById('hand-limit').value = 10;
+    document.getElementById('return-mode').value = 'delete';
+    document.getElementById('sound-toggle').value = 'on';
+    resetGame();
+    alert(currentLang === 'th' ? 'รีเซ็ตการตั้งค่าเรียบร้อยแล้ว!' : 'Settings have been reset!');
+  }
+
+  function handleScrollBtn() {
+    const isAtBottom = (window.innerHeight + window.scrollY) >= document.body.offsetHeight - 100;
+    if (isAtBottom) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+
+  window.onscroll = () => {
+    const fab = document.getElementById('scroll-fab');
+    const scrollMax = document.body.scrollHeight - window.innerHeight;
+    if (scrollMax > 200) {
+      fab.classList.add('visible');
+      const isNearBottom = (window.innerHeight + window.scrollY) >= document.body.offsetHeight - 120;
+      if (isNearBottom) { fab.classList.add('at-bottom'); fab.textContent = '⬆️'; }
+      else { fab.classList.remove('at-bottom'); fab.textContent = '⬇️'; }
+    } else fab.classList.remove('visible');
+  };
+
+  function showPreview() {
+    playSFX(5);
+    const content = document.getElementById('preview-content');
+    content.innerHTML = '';
+    deck.forEach(c => {
+      const div = document.createElement('div');
+      div.style = `width:40px; height:60px; border-radius:5px; font-size:12px; display:flex; align-items:center; justify-content:center; font-weight:bold; margin:2px; color:white; border:1px solid rgba(255,255,255,0.2); background:${c.color ? `var(--${c.color})` : '#222'}`;
+      div.textContent = c.val;
+      content.appendChild(div);
+    });
+    openModal('preview-overlay');
+  }
+
+  function drawCustom() { drawCard(parseInt(document.getElementById('custom-amt').value) || 0); closeAll(); }
+  function openModal(id) { playSFX(5); document.getElementById(id).classList.add('active'); }
+  function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active')); }
+
+  window.onload = () => { generateDeck(); };
+</script>
+</body>
+</html>
